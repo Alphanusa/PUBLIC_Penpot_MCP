@@ -1574,7 +1574,9 @@ export interface Context {
    * The active page is the one all shape creation and structural operations
    * (`createBoard`, `appendChild`, `insertChild`, property setters, etc.) act upon,
    * so call this (and `await` it) after {@link Context.createPage} before adding
-   * shapes to the newly created page. Requires `content:read` permission.
+   * shapes to the newly created page. The promise resolves once the page is
+   * active and, with the WebGL renderer, once its shapes and pending images
+   * are ready to export. Requires `content:read` permission.
    * @param page the page to open (a Page object or a page UUID string)
    * @param newWindow if true opens the page in a new window, defaults to false
    *
@@ -2328,7 +2330,9 @@ export interface FontsContext {
   readonly all: Font[];
 
   /**
-   * Finds a font by its unique identifier.
+   * Finds a font by its unique identifier. The font whose ID equals `id`,
+   * ignoring case, comes first; without one, the first font whose ID contains
+   * it.
    * @param id - The ID of the font to find.
    * @return Returns the `Font` object if found, otherwise `null`.
    *
@@ -2343,7 +2347,9 @@ export interface FontsContext {
   findById(id: string): Font | null;
 
   /**
-   * Finds a font by its name.
+   * Finds a font by its name. The font whose name equals `name`, ignoring
+   * case, comes first (`'Inter'` finds Inter, not Inter Tight); without one,
+   * the first font whose name contains it.
    * @param name - The name of the font to find.
    * @return Returns the `Font` object if found, otherwise `null`.
    *
@@ -2358,7 +2364,8 @@ export interface FontsContext {
   findByName(name: string): Font | null;
 
   /**
-   * Finds all fonts matching a specific ID.
+   * Finds all fonts matching a specific ID: every font whose ID contains `id`,
+   * ignoring case.
    * @param id - The ID to match against.
    * @return Returns an array of `Font` objects matching the provided ID.
    *
@@ -2371,7 +2378,8 @@ export interface FontsContext {
   findAllById(id: string): Font[];
 
   /**
-   * Finds all fonts matching a specific name.
+   * Finds all fonts matching a specific name: every font whose name contains
+   * `name`, ignoring case (`'Inter'` finds Inter and Inter Tight).
    * @param name - The name to match against.
    * @return Returns an array of `Font` objects matching the provided name.
    *
@@ -4514,6 +4522,8 @@ export interface ShapeBase extends PluginData {
 
   /**
    * Generates an export from the current shape.
+   * With the WebGL renderer, rejects when the shape's page is not the
+   * open page. Rejects when the renderer returns an empty or invalid image.
    *
    * @example
    * ```js
