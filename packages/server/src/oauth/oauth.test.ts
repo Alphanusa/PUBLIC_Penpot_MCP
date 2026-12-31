@@ -8,7 +8,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import express from "express";
 import { PenpotMcpServer } from "../PenpotMcpServer";
-import { isRedirectUriAllowed, loadOAuthConfig, DEFAULT_ALLOWED_REDIRECT_URIS } from "./config";
+import { isRedirectUriAllowed, loadOAuthConfig } from "./config";
 import { readRoles } from "./upstream";
 import { Vault } from "./vault";
 
@@ -17,19 +17,42 @@ const s256 = (v: string) => createHash("sha256").update(v).digest("base64url");
 
 // ------------------------------------------------------------------ units
 
-describe("redirect URI allowlist", () => {
-    test("accepts the Claude callbacks and any loopback port", () => {
+describe("redirect URIs", () => {
+    const ALLOWLIST = ["https://claude.ai/api/mcp/auth_callback", "http://localhost", "http://127.0.0.1"];
+
+    test("without an allowlist any https or loopback URI is accepted", () => {
         for (const uri of [
+            "https://jentera.example/koneksi/mcp/masuk",
             "https://claude.ai/api/mcp/auth_callback",
-            "https://claude.com/api/mcp/auth_callback",
             "http://localhost:53682/callback",
             "http://127.0.0.1:9000/",
         ]) {
-            assert.ok(isRedirectUriAllowed(uri, DEFAULT_ALLOWED_REDIRECT_URIS), uri);
+            assert.ok(isRedirectUriAllowed(uri, []), uri);
+        }
+        for (const uri of [
+            "http://jentera.example/koneksi/mcp/masuk",
+            "http://localhost.evil.example/",
+            "http://localhost:80@evil.example/",
+            "https://claude.ai@evil.example/",
+            "https://jentera.example/masuk#frag",
+            "javascript:alert(1)",
+            "not a url",
+        ]) {
+            assert.ok(!isRedirectUriAllowed(uri, []), uri);
         }
     });
 
-    test("rejects look-alikes", () => {
+    test("an allowlist accepts its entries and any loopback port", () => {
+        for (const uri of [
+            "https://claude.ai/api/mcp/auth_callback",
+            "http://localhost:53682/callback",
+            "http://127.0.0.1:9000/",
+        ]) {
+            assert.ok(isRedirectUriAllowed(uri, ALLOWLIST), uri);
+        }
+    });
+
+    test("an allowlist rejects look-alikes", () => {
         for (const uri of [
             "https://claude.ai/api/mcp/auth_callback/../../evil",
             "https://evil.example/api/mcp/auth_callback",
@@ -39,7 +62,7 @@ describe("redirect URI allowlist", () => {
             "https://claude.ai/api/mcp/auth_callback#frag",
             "not a url",
         ]) {
-            assert.ok(!isRedirectUriAllowed(uri, DEFAULT_ALLOWED_REDIRECT_URIS), uri);
+            assert.ok(!isRedirectUriAllowed(uri, ALLOWLIST), uri);
         }
     });
 });
@@ -230,13 +253,13 @@ describe("OAuth connect flow", () => {
 
     const REDIRECT = "http://localhost:33418/callback";
 
-    async function registerClient(method = "none") {
+    async function registerClient(method = "none", redirectUri = REDIRECT) {
         const res = await fetch(`${mcpBase}/mcp/oauth/register`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 client_name: "Claude",
-                redirect_uris: [REDIRECT],
+                redirect_uris: [redirectUri],
                 token_endpoint_auth_method: method,
             }),
         });
@@ -560,11 +583,46 @@ describe("OAuth connect flow", () => {
         assert.match(await res.text(), /kedaluwarsa/);
     });
 
-    test("registration rejects redirect URIs outside the allowlist", async () => {
+    test("any https app may connect, and the consent page names the host that gets access", async () => {
+        const redirect = "https://jentera.example/koneksi/mcp/masuk";
+        const client = await registerClient("none", redirect);
+        const consent = await startAuthorization(client.client_id, "v".repeat(43), redirect);
+        assert.equal(consent.status, 200);
+        assert.match(consent.html, /<b>jentera\.example<\/b>/);
+
+        const approved = await submitConsent(consent.request!, consent.cookie!, {
+            decision: "allow",
+            penpot_token: "good-token",
+        });
+        const back = new URL(approved.headers.get("location")!);
+        assert.equal(`${back.origin}${back.pathname}`, redirect);
+        assert.ok(back.searchParams.get("code"));
+    });
+
+    test("nobody is redirected to the app before signing in", async () => {
+        const redirect = "https://evil.example/cb";
+        const client = await registerClient("none", redirect);
+        const base = { client_id: client.client_id, redirect_uri: redirect, response_type: "code" };
+        const pkce = { code_challenge: "c", code_challenge_method: "S256" };
+        for (const params of [
+            { ...base, ...pkce, response_type: "token" },
+            base,
+            { ...base, ...pkce, resource: "https://other.example/mcp" },
+            { ...base, ...pkce, redirect_uri: "https://evil.example/other" },
+        ]) {
+            const res = await fetch(`${mcpBase}/mcp/oauth/authorize?${new URLSearchParams(params)}`, {
+                redirect: "manual",
+            });
+            assert.equal(res.status, 400);
+            assert.equal(res.headers.get("location"), null);
+        }
+    });
+
+    test("registration rejects redirect URIs that are neither https nor loopback", async () => {
         const res = await fetch(`${mcpBase}/mcp/oauth/register`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ redirect_uris: ["https://evil.example/cb"], token_endpoint_auth_method: "none" }),
+            body: JSON.stringify({ redirect_uris: ["http://evil.example/cb"], token_endpoint_auth_method: "none" }),
         });
         assert.equal(res.status, 400);
         assert.equal(((await res.json()) as any).error, "invalid_redirect_uri");

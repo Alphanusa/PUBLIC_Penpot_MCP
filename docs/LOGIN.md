@@ -57,7 +57,7 @@ Isi App ID dan App secret aplikasi itu ke variabel di bawah.
 
 ```yaml
   penpot-mcp:
-    image: "ghcr.io/alphanusa/penpot-mcp:v1.0.0-alpha.3"
+    image: "ghcr.io/alphanusa/penpot-mcp:v1.0.0-beta.6"
     restart: always
     networks:
       - penpot
@@ -140,6 +140,16 @@ Di halaman persetujuan pertama, tempel:
 - **Access token Penpot** (wajib): Penpot → Your account → Access tokens.
 - **MCP key** (opsional, untuk mode plugin): Penpot → Your account → Integrations → MCP Server.
 
+## Aplikasi mana yang boleh menyambung
+
+Aplikasi apa pun dengan alamat `https` boleh mendaftar, jadi pendaftaran bukan pengamannya.
+Pengamannya halaman persetujuan: halaman itu selalu muncul setelah login, dan menampilkan
+alamat yang akan menerima akses. Nama aplikasi diisi sendiri oleh aplikasinya, jadi yang
+perlu dicocokkan adalah alamatnya. Tolak kalau alamatnya tidak dikenal, atau kalau halaman
+itu muncul padahal kamu tidak sedang menyambungkan aplikasi.
+
+Untuk membatasi ke aplikasi tertentu saja, isi `PENPOT_MCP_OAUTH_REDIRECT_URIS`.
+
 ## Mencabut akses
 
 | Mau apa | Caranya |
@@ -162,7 +172,7 @@ Di halaman persetujuan pertama, tempel:
 | `PENPOT_MCP_OIDC_ROLES` | tidak | Role yang boleh (cukup salah satu), mis. `nzk9krh9ex0c:Developer` |
 | `PENPOT_MCP_OIDC_ROLES_ATTR` | tidak | Klaim role, default `roles`; untuk role organisasi `organization_roles` |
 | `PENPOT_MCP_DATA_DIR` | tidak | Default `/opt/penpot-mcp/data` di image |
-| `PENPOT_MCP_OAUTH_REDIRECT_URIS` | tidak | Alamat kembali yang boleh didaftarkan klien. Default: callback claude.ai/claude.com dan `http://localhost` / `http://127.0.0.1` (port bebas, untuk Claude Code) |
+| `PENPOT_MCP_OAUTH_REDIRECT_URIS` | tidak | Kosongkan supaya semua aplikasi ber-alamat `https` bisa menyambung (Claude, ChatGPT, Jentera, dan lainnya), juga aplikasi di komputer sendiri lewat `http://localhost` / `http://127.0.0.1` (Claude Code, Codex). Kalau diisi, hanya alamat kembali di daftar ini yang diterima, dipisah koma atau spasi, dan harus sama persis (loopback: port bebas) |
 | `PENPOT_MCP_RESOURCE_URL` | tidak | Default `${PENPOT_MCP_PUBLIC_URL}/mcp/stream` |
 
 **Batasan mode plugin.** MCP key tidak dicek ke akun Penpot mana pun (Penpot tidak
