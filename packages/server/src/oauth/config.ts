@@ -34,19 +34,12 @@ export interface OAuthConfig {
     secretKey: string;
     /** Directory of the encrypted store. */
     dataDir: string;
-    /** Redirect URIs clients may register (see {@link isRedirectUriAllowed}). */
+    /** Redirect URIs clients may register; empty = any https or loopback URI (see {@link isRedirectUriAllowed}). */
     allowedRedirectUris: string[];
 
     accessTokenTtlSeconds: number;
     refreshTokenTtlSeconds: number;
 }
-
-export const DEFAULT_ALLOWED_REDIRECT_URIS = [
-    "https://claude.ai/api/mcp/auth_callback",
-    "https://claude.com/api/mcp/auth_callback",
-    "http://localhost",
-    "http://127.0.0.1",
-];
 
 const trimSlash = (url: string) => url.replace(/\/+$/, "");
 const list = (value: string | undefined) =>
@@ -92,8 +85,6 @@ export function loadOAuthConfig(
         throw new Error("PENPOT_MCP_PUBLIC_URL must use https");
     }
 
-    const allowed = list(env.PENPOT_MCP_OAUTH_REDIRECT_URIS);
-
     return {
         publicUrl,
         resource: trimSlash(env.PENPOT_MCP_RESOURCE_URL?.trim() || `${publicUrl}/mcp/stream`),
@@ -109,7 +100,7 @@ export function loadOAuthConfig(
         penpotUrl: trimSlash(env.PENPOT_URL!.trim()),
         secretKey,
         dataDir: env.PENPOT_MCP_DATA_DIR?.trim() || path.join(cwd, "data"),
-        allowedRedirectUris: allowed.length ? allowed : DEFAULT_ALLOWED_REDIRECT_URIS,
+        allowedRedirectUris: list(env.PENPOT_MCP_OAUTH_REDIRECT_URIS),
         accessTokenTtlSeconds: 60 * 60,
         refreshTokenTtlSeconds: 30 * 24 * 60 * 60,
     };
@@ -118,7 +109,10 @@ export function loadOAuthConfig(
 /**
  * Whether a client may register this redirect URI.
  *
- * An allowed entry for `http://localhost` or `http://127.0.0.1` accepts any port and
+ * Without an allowlist, any https or loopback URI is accepted: what protects the user is
+ * the consent page, which always appears and shows the host that receives the access.
+ *
+ * With an allowlist, an entry for `http://localhost` or `http://127.0.0.1` accepts any port and
  * path on that loopback host (native clients such as Claude Code pick a free port).
  * Every other entry must match exactly.
  */
@@ -130,6 +124,7 @@ export function isRedirectUriAllowed(candidate: string, allowed: string[]): bool
         return false;
     }
     if (url.username || url.password || url.hash) return false;
+    if (!allowed.length) return url.protocol === "https:" || isLoopback(url);
 
     return allowed.some((entry) => {
         let allowedUrl: URL;

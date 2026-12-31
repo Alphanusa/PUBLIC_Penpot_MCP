@@ -255,15 +255,21 @@ export class AuthServer {
             );
             return;
         }
-        const back = (error: string, description: string) =>
-            this.redirectBack(res, q.redirect_uri!, { error, error_description: description, state: q.state });
+        // Shown here, not sent back: anyone can register a client, so redirecting before the
+        // user signed in would make this an open redirector (RFC 9700 §4.11.2).
+        const refuse = (description: string) =>
+            this.html(
+                res,
+                400,
+                messagePage("Permintaan tidak valid", `Aplikasi mengirim permintaan yang salah: ${description}.`)
+            );
 
-        if (q.response_type !== "code") return back("unsupported_response_type", "only response_type=code");
+        if (q.response_type !== "code") return refuse("only response_type=code");
         if (!q.code_challenge || q.code_challenge_method !== "S256") {
-            return back("invalid_request", "PKCE with code_challenge_method=S256 is required");
+            return refuse("PKCE with code_challenge_method=S256 is required");
         }
         if (q.resource && q.resource.replace(/\/+$/, "") !== this.config.resource) {
-            return back("invalid_target", `unknown resource ${q.resource}`);
+            return refuse(`resource must be ${this.config.resource}`);
         }
 
         pruneExpired(this.pending);

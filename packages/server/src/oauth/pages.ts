@@ -15,6 +15,9 @@ h1 { font-size:20px; margin:0 0 8px; }
 p { margin:0 0 12px; }
 .muted { color:var(--muted); font-size:13px; }
 .error { color:var(--danger); border:1px solid var(--danger); border-radius:8px; padding:8px 12px; margin:0 0 16px; }
+.target { border:1px solid var(--accent); border-radius:8px; padding:12px; margin:0 0 16px; }
+.target b { display:block; font-size:18px; overflow-wrap:anywhere; }
+.target p { margin:4px 0 0; }
 label { display:block; font-weight:600; margin:16px 0 4px; }
 input { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; background:transparent; color:inherit; font:inherit; }
 details { margin:16px 0 0; } summary { cursor:pointer; color:var(--muted); }
@@ -46,7 +49,7 @@ const tokenFields = (required: boolean) => `
 <label for="penpot_token">Access token Penpot</label>
 <input id="penpot_token" name="penpot_token" type="password" autocomplete="off" ${required ? "required" : ""}>
 <p class="muted">Buat di Penpot: <b>Your account → Access tokens → Generate new token</b>.
-Token ini dipakai Claude untuk membaca dan mengubah file Penpot atas nama kamu.</p>
+Token ini dipakai aplikasi AI untuk membaca dan mengubah file Penpot atas nama kamu.</p>
 <label for="mcp_key">MCP key (opsional)</label>
 <input id="mcp_key" name="mcp_key" type="password" autocomplete="off">
 <p class="muted">Hanya untuk mode plugin (Penpot terbuka di browser). Buat di
@@ -63,8 +66,10 @@ export function consentPage(view: ConsentView): string {
     return page(
         "Izinkan akses ke Penpot",
         `<h1>Izinkan ${escapeHtml(view.clientName)} mengakses Penpot?</h1>
-<p class="muted">Masuk sebagai <b>${escapeHtml(view.userEmail)}</b>. Setelah diizinkan kamu kembali ke
-<b>${escapeHtml(view.redirectHost)}</b>.</p>
+<div class="target">Akses diberikan ke alamat ini:<b>${escapeHtml(view.redirectHost)}</b>
+<p class="muted">Nama di atas diisi sendiri oleh aplikasinya, jadi cocokkan alamat ini. Tolak kalau kamu
+tidak mengenalnya atau tidak sedang menyambungkan aplikasi.</p></div>
+<p class="muted">Masuk sebagai <b>${escapeHtml(view.userEmail)}</b>.</p>
 ${view.error ? `<p class="error">${escapeHtml(view.error)}</p>` : ""}
 <form method="post" action="consent">
 <input type="hidden" name="request" value="${escapeHtml(view.requestId)}">
